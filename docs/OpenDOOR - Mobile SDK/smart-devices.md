@@ -88,7 +88,8 @@ Device lists and history come one page at a time. Each page carries `nextPageTok
 **Keep paging until `nextPageToken` is not set.** A page can hold fewer items than the page size, or none at all, and still have a token: items the user may not see are taken out after the page is put together. A short or empty page does not mean you have reached the end.
 
 * Pages hold 20 items unless you ask for another size, from 1 to 100.
-* Treat the token as opaque. Send it back with the same building, space and `recursive` value (for history, the same device), as the same user. A token used any other way fails with `invalidRequest`. Start again from the first page.
+* Treat the token as opaque. Send it back with the same building, space and `recursive` value (for history, the same device), as the same user. A token used any other way fails with `invalidRequest`.
+* If a call you made with a page token fails with `invalidRequest`, the token may have been refused. Start again from the first page, without a token.
 
 ## Commands
 
@@ -152,7 +153,7 @@ Smart-device methods throw `SmartDeviceError`. The SDK's usual errors also apply
 | `notAllowed` | The user may not read or change this device, building or space. | Don't offer the action. See [What a user sees](#what-a-user-sees). |
 | `notFound` | The device can't be found. | Refresh your list of devices. |
 | `consentRequired` | The device waits for the user's consent. Nothing was changed. | Ask the user to finish the consent in the DOOR App. See [Consent](#consent). |
-| `invalidRequest(code)` | The values were refused, for example a missing or out-of-range value, a page size outside 1 to 100, or a rejected page token. `code` says which. | Fix the call. For a rejected page token, start again from the first page. |
+| `invalidRequest(code)` | The values were refused, for example a missing or out-of-range value, a page size outside 1 to 100, or a rejected page token. `code` says which. | Fix the call. If the call had a page token, start again from the first page. |
 | `busy` | The device is busy, or in a state that conflicts with the change. | Read the device, then decide whether to try again. |
 | `rateLimited` | Too many changes were sent to the device. | Try again later. |
 | `unavailable` | The device or its hub can't be reached right now. | Try again later. |

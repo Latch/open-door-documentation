@@ -867,7 +867,7 @@ CoroutineScope(Dispatchers.Main).launch {
                 // Ask the user to finish the device maker's consent in the DOOR App.
             }
             is SmartDeviceException.InvalidRequestException -> {
-                // For a rejected page token, start again from the first page.
+                // If the call had a page token, start again from the first page.
                 println("Refused: ${e.code}")
             }
             is SmartDeviceException.BusyException -> {

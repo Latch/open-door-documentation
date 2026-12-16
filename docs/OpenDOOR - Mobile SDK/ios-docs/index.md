@@ -689,7 +689,7 @@ do {
         // Ask the user to finish the device maker's consent in the DOOR App.
         break
     case .invalidRequest(let code):
-        // For a rejected page token, start again from the first page.
+        // If the call had a page token, start again from the first page.
         print("Refused: \(code)")
     case .busy:
         // Read the device, then decide whether to try again.
