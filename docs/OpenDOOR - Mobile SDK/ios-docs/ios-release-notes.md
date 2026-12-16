@@ -17,8 +17,8 @@ metadata:
   - Configuration: `updateSmartDeviceSettings(deviceID:settings:)` changes a device's alerts and notifications, and `updateSmartDeviceProperties(deviceID:properties:)` its hardware configuration. Only the values you set change.
   - Each command and property change waits until the device has applied it, up to 45 seconds, and returns the device as it is then.
   - Temperatures are in degrees Celsius.
-  - The new error `SmartDeviceError` has the cases `notFound`, `notAllowed`, `consentRequired`, `invalidRequest(String)`, `busy`, `rateLimited`, `unavailable`, `commandFailed` and `commandTimedOut`. After `commandFailed` or `commandTimedOut`, read the device before you retry: the change may still have happened.
-  - What a user sees depends on their role. A property manager doesn't see the readings and controls of a unit someone else lives in. `SmartDevice.traitAccess` is `.partial` when values were held back.
+  - The new error `SmartDeviceError` has the cases `notFound`, `notAllowed`, `consentRequired`, `invalidRequest(String)`, `busy`, `rateLimited`, `unavailable`, `commandFailed` and `commandTimedOut`. After `commandTimedOut` the change may still happen, and after `commandFailed` the device did not apply it: in both cases, read the device before you retry.
+  - What a user sees depends on their role. A property manager doesn't see the readings of a device in a unit someone else lives in. `SmartDevice.traitAccess` is `.partial` when values were held back.
 - **Updated public types.**
   - ⚠️ **Breaking change:** `DOORClient` adds the 15 smart-device methods above. Add them to any type of your own that conforms to `DOORClient`, such as a test double.
 

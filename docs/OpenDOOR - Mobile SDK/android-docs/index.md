@@ -1,8 +1,9 @@
 ---
 title: Android SDK
 excerpt: >-
-  The SDK provides APIs to view, unlock and sync DOOR-supported locks and to
-  manage guest access. This tutorial corresponds with version 2.3 of the SDK
+  The SDK provides APIs to view, unlock and sync DOOR-supported locks, to
+  manage guest access, and to read and control smart devices. This tutorial
+  corresponds with version X.Y.Z of the SDK
 deprecated: false
 hidden: false
 icon: fab fa-android
@@ -137,6 +138,7 @@ The SDK doesn't require a specific calling thread.
 * `guests()`
 * `revokeGuestAllAccesses()`
 * `revokeGuestAccess()`
+* All smart-device methods, such as `fetchSmartDevices()` and `getSmartDevice()`
 * `setLogLevel()`
 
 All coroutine examples in this tutorial use `Dispatchers.Main`. `LocksListener` and `UnlockEventsListener` callbacks can arrive on a background thread, so switch to the main thread before you update UI from a callback.
@@ -719,7 +721,7 @@ CoroutineScope(Dispatchers.Main).launch {
         }
 
         device.traits.temperature?.ambientCelsius?.let { temperature ->
-            // Display the room temperature, in degrees Celsius.
+            println("Room temperature: $temperature °C")
         }
     } catch (e: SmartDeviceException) {
         // Handle smart-device errors
@@ -739,30 +741,30 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-val range = device.traits.temperatureSetpoint?.heatRangeCelsius
-    ?: return // This device has no heating setpoint.
+val range = thermostat.traits.temperatureSetpoint?.heatRangeCelsius
+    ?: return // The thermostat reports no heating range.
 val target = 21.0
 if (range.min?.let { target < it } == true || range.max?.let { target > it } == true) return
 
 CoroutineScope(Dispatchers.Main).launch {
     try {
         val updated = client.setThermostatSetpoint(
-            deviceId = device.id,
+            deviceId = thermostat.id,
             heatCelsius = target,
             coolCelsius = null, // keep the current cooling setpoint
         )
-        // Display updated.
+        println("Heating setpoint: ${updated.traits.temperatureSetpoint?.heatCelsius ?: target} °C")
     } catch (e: SmartDeviceException.CommandTimedOutException) {
         // The change may still have happened. Read the device before you retry.
     } catch (e: SmartDeviceException.CommandFailedException) {
-        // Read the device before you retry.
+        // The device did not apply the change. Read the device before you retry.
     } catch (e: SmartDeviceException) {
         // Handle other smart-device errors
     }
 }
 ```
 
-The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `device.traits.hvacMode?.allowedModes`.
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `thermostat.traits.hvacMode?.allowedModes`.
 
 ### Change settings and properties
 
@@ -780,8 +782,8 @@ import kotlinx.coroutines.launch
 CoroutineScope(Dispatchers.Main).launch {
     try {
         // Settings: turn on the wet alert of a leak detector, with a reminder every hour.
-        val withSettings = client.updateSmartDeviceSettings(
-            deviceId = device.id,
+        val updatedLeakDetector = client.updateSmartDeviceSettings(
+            deviceId = leakDetector.id,
             settings = SmartDeviceSettings(
                 leakAlarm = SmartDeviceLeakAlarmSetting(
                     isWetNotificationEnabled = true,
@@ -791,11 +793,13 @@ CoroutineScope(Dispatchers.Main).launch {
         )
 
         // Properties: set a thermostat's minimum running time.
-        // Set values from one group only in each call.
-        val withProperties = client.updateSmartDeviceProperties(
-            deviceId = device.id,
+        // Set values from one group only in each call. See the groups on the Smart Devices page.
+        val updatedThermostat = client.updateSmartDeviceProperties(
+            deviceId = thermostat.id,
             properties = SmartDevicePropertiesUpdate(minRunningTimeMinutes = 5),
         )
+        // Display the updated devices.
+        println("${updatedLeakDetector.name}, ${updatedThermostat.name}")
     } catch (e: SmartDeviceException) {
         // Handle smart-device errors
     }
@@ -826,11 +830,10 @@ CoroutineScope(Dispatchers.Main).launch {
                 pageToken = pageToken,
             )
             page.events.forEach { event ->
-                // Display event.headline, event.subtext and event.occurredAt.
                 // Show an event of type UNKNOWN as a generic event.
+                println("${event.occurredAt} ${event.headline.orEmpty()} ${event.subtext.orEmpty()}")
             }
             pageToken = page.nextPageToken
-            // To load as the user scrolls, stop here and keep pageToken for the next page.
         } while (pageToken != null)
     } catch (e: SmartDeviceException) {
         // Handle smart-device errors
@@ -838,7 +841,7 @@ CoroutineScope(Dispatchers.Main).launch {
 }
 ```
 
-An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
+To load as the user scrolls, fetch one page at a time and keep `nextPageToken` for the next one. An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
 
 ### Handle errors
 
@@ -855,7 +858,7 @@ import kotlinx.coroutines.launch
 CoroutineScope(Dispatchers.Main).launch {
     try {
         val device = client.getSmartDevice(deviceId)
-        // Display device.
+        println(device.name)
     } catch (e: SmartDeviceException) {
         when (e) {
             is SmartDeviceException.NotAllowedException -> {
@@ -865,12 +868,15 @@ CoroutineScope(Dispatchers.Main).launch {
                 // Refresh your list of devices.
             }
             is SmartDeviceException.ConsentRequiredException -> {
-                // Ask the user to finish the device maker's consent in the DOOR app.
+                // Ask the user to finish the device maker's consent in the DOOR App.
             }
             is SmartDeviceException.InvalidRequestException -> {
-                // The values were refused; e.code says which. For a rejected page token, start again from the first page.
+                // For a rejected page token, start again from the first page.
+                println("Refused: ${e.code}")
             }
-            is SmartDeviceException.BusyException,
+            is SmartDeviceException.BusyException -> {
+                // Read the device, then decide whether to try again.
+            }
             is SmartDeviceException.RateLimitedException,
             is SmartDeviceException.UnavailableException -> {
                 // Try again later.

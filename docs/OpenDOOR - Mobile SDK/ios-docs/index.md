@@ -1,8 +1,8 @@
 ---
 title: iOS SDK
 excerpt: >-
-  The SDK provides APIs to view, unlock and sync DOOR-supported locks and to
-  manage guests accesses.
+  The SDK provides APIs to view, unlock and sync DOOR-supported locks, to
+  manage guests accesses, and to read and control smart devices.
 deprecated: false
 hidden: false
 icon: fab fa-apple
@@ -565,12 +565,10 @@ do {
 
     if device.traitAccess == .partial {
         // Some values were held back. Show a hint such as "Some details are hidden".
-        break
     }
 
     if let temperature = device.traits.temperature?.ambientCelsius {
-        // Display the room temperature, in degrees Celsius.
-        break
+        print("Room temperature: \(temperature) °C")
     }
 } catch let error as SmartDeviceError {
     // Handle smart-device errors
@@ -586,9 +584,8 @@ Commands change a thermostat or a light. Each command method waits until the dev
 ```swift iOS
 import OpenDOORCore
 
-guard let setpoint = device.traits.temperatureSetpoint,
-      let range = setpoint.heatRangeCelsius else {
-    return // This device has no heating setpoint.
+guard let range = thermostat.traits.temperatureSetpoint?.heatRangeCelsius else {
+    return // The thermostat reports no heating range.
 }
 let target = 21.0
 if let min = range.min, target < min { return }
@@ -596,19 +593,21 @@ if let max = range.max, target > max { return }
 
 do {
     let updated = try await client.setThermostatSetpoint(
-        deviceID: device.id,
+        deviceID: thermostat.id,
         heatCelsius: target,
         coolCelsius: nil // keep the current cooling setpoint
     )
-    // Display updated.
-} catch SmartDeviceError.commandTimedOut, SmartDeviceError.commandFailed {
+    print("Heating setpoint: \(updated.traits.temperatureSetpoint?.heatCelsius ?? target) °C")
+} catch SmartDeviceError.commandTimedOut {
     // The change may still have happened. Read the device before you retry.
+} catch SmartDeviceError.commandFailed {
+    // The device did not apply the change. Read the device before you retry.
 } catch let error as SmartDeviceError {
     // Handle other smart-device errors
 }
 ```
 
-The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `device.traits.hvacMode?.allowedModes`.
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `thermostat.traits.hvacMode?.allowedModes`.
 
 ### Change settings and properties
 
@@ -619,8 +618,8 @@ import OpenDOORCore
 
 do {
     // Settings: turn on the wet alert of a leak detector, with a reminder every hour.
-    let withSettings = try await client.updateSmartDeviceSettings(
-        deviceID: device.id,
+    let updatedLeakDetector = try await client.updateSmartDeviceSettings(
+        deviceID: leakDetector.id,
         settings: SmartDeviceSettings(
             leakAlarm: SmartDeviceLeakAlarmSetting(
                 isWetNotificationEnabled: true,
@@ -630,11 +629,13 @@ do {
     )
 
     // Properties: set a thermostat's minimum running time.
-    // Set values from one group only in each call.
-    let withProperties = try await client.updateSmartDeviceProperties(
-        deviceID: device.id,
+    // Set values from one group only in each call. See the groups on the Smart Devices page.
+    let updatedThermostat = try await client.updateSmartDeviceProperties(
+        deviceID: thermostat.id,
         properties: SmartDevicePropertiesUpdate(minRunningTimeMinutes: 5)
     )
+    // Display the updated devices.
+    print(updatedLeakDetector.name, updatedThermostat.name)
 } catch let error as SmartDeviceError {
     // Handle smart-device errors
 }
@@ -660,19 +661,17 @@ do {
             pageToken: pageToken
         )
         for event in page.events {
-            // Display event.headline, event.subtext and event.occurredAt.
             // Show an event of type .unknown as a generic event.
+            print(event.occurredAt, event.headline ?? "", event.subtext ?? "")
         }
         pageToken = page.nextPageToken
-        // To load as the user scrolls, stop here and keep pageToken for the next page.
-        break
     } while pageToken != nil
 } catch let error as SmartDeviceError {
     // Handle smart-device errors
 }
 ```
 
-An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
+To load as the user scrolls, fetch one page at a time and keep `nextPageToken` for the next one. An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
 
 ### Handle errors
 
@@ -683,7 +682,7 @@ import OpenDOORCore
 
 do {
     let device = try await client.getSmartDevice(deviceID: deviceID)
-    // Display device.
+    print(device.name)
 } catch let error as SmartDeviceError {
     switch error {
     case .notAllowed:
@@ -693,16 +692,22 @@ do {
         // Refresh your list of devices.
         break
     case .consentRequired:
-        // Ask the user to finish the device maker's consent in the DOOR app.
+        // Ask the user to finish the device maker's consent in the DOOR App.
         break
     case .invalidRequest(let code):
-        // The values were refused; code says which. For a rejected page token, start again from the first page.
+        // For a rejected page token, start again from the first page.
+        print("Refused: \(code)")
+    case .busy:
+        // Read the device, then decide whether to try again.
         break
-    case .busy, .rateLimited, .unavailable:
+    case .rateLimited, .unavailable:
         // Try again later.
         break
     case .commandFailed, .commandTimedOut:
         // Read the device before you retry.
+        break
+    @unknown default:
+        // A case added in a later SDK version.
         break
     }
 } catch let error as SDKError {

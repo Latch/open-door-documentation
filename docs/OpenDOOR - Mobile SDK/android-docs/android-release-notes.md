@@ -17,8 +17,8 @@ metadata:
   - Configuration: `updateSmartDeviceSettings(deviceId, settings)` changes a device's alerts and notifications, and `updateSmartDeviceProperties(deviceId, properties)` its hardware configuration. Only the values you set change.
   - All are `suspend` functions. Each command and property change waits until the device has applied it, up to 45 seconds, and returns the device as it is then.
   - Temperatures are in degrees Celsius.
-  - The new sealed class `SmartDeviceException` has the subclasses `NotFoundException`, `NotAllowedException`, `ConsentRequiredException`, `InvalidRequestException` (with `code`), `BusyException`, `RateLimitedException`, `UnavailableException`, `CommandFailedException` and `CommandTimedOutException`. After `CommandFailedException` or `CommandTimedOutException`, read the device before you retry: the change may still have happened.
-  - What a user sees depends on their role. A property manager doesn't see the readings and controls of a unit someone else lives in. `SmartDevice.traitAccess` is `PARTIAL` when values were held back.
+  - The new sealed class `SmartDeviceException` has the subclasses `NotFoundException`, `NotAllowedException`, `ConsentRequiredException`, `InvalidRequestException` (with `code`), `BusyException`, `RateLimitedException`, `UnavailableException`, `CommandFailedException` and `CommandTimedOutException`. After `CommandTimedOutException` the change may still happen, and after `CommandFailedException` the device did not apply it: in both cases, read the device before you retry.
+  - What a user sees depends on their role. A property manager doesn't see the readings of a device in a unit someone else lives in. `SmartDevice.traitAccess` is `PARTIAL` when values were held back.
 - **Updated public types.**
   - ⚠️ **Breaking change:** `DoorClient` adds the 15 smart-device methods above. Add them to any class of your own that implements `DoorClient`, such as a test double.
 
