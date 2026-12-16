@@ -584,13 +584,7 @@ Commands change a thermostat or a light. Each command method waits until the dev
 ```swift iOS
 import OpenDOORCore
 
-guard let range = thermostat.traits.temperatureSetpoint?.heatRangeCelsius else {
-    return // The thermostat reports no heating range.
-}
 let target = 21.0
-if let min = range.min, target < min { return }
-if let max = range.max, target > max { return }
-
 do {
     let updated = try await client.setThermostatSetpoint(
         deviceID: thermostat.id,
@@ -607,7 +601,7 @@ do {
 }
 ```
 
-The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `thermostat.traits.hvacMode?.allowedModes`.
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a value, check that the device allows it: a setpoint must be inside `thermostat.traits.temperatureSetpoint?.heatRangeCelsius` (or `coolRangeCelsius` for cooling), and a mode must be in `thermostat.traits.hvacMode?.allowedModes`.
 
 ### Change settings and properties
 

@@ -741,11 +741,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-val range = thermostat.traits.temperatureSetpoint?.heatRangeCelsius
-    ?: return // The thermostat reports no heating range.
 val target = 21.0
-if (range.min?.let { target < it } == true || range.max?.let { target > it } == true) return
-
 CoroutineScope(Dispatchers.Main).launch {
     try {
         val updated = client.setThermostatSetpoint(
@@ -764,7 +760,7 @@ CoroutineScope(Dispatchers.Main).launch {
 }
 ```
 
-The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `thermostat.traits.hvacMode?.allowedModes`.
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a value, check that the device allows it: a setpoint must be inside `thermostat.traits.temperatureSetpoint?.heatRangeCelsius` (or `coolRangeCelsius` for cooling), and a mode must be in `thermostat.traits.hvacMode?.allowedModes`.
 
 ### Change settings and properties
 
