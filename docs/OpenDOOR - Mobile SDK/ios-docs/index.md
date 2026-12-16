@@ -21,7 +21,8 @@ metadata:
 6. [Sync](https://developers.door.com/docs/ios-docs#sync)
 7. [Access logs](https://developers.door.com/docs/ios-docs#access-logs)
 8. [Guest Access](https://developers.door.com/docs/ios-docs#guest-access)
-9. [Log level](https://developers.door.com/docs/ios-docs#log-level)
+9. [Smart devices](https://developers.door.com/docs/ios-docs#smart-devices)
+10. [Log level](https://developers.door.com/docs/ios-docs#log-level)
 
 <br />
 
@@ -507,6 +508,208 @@ To get information for all guests with shared access call `guests`.
  } catch let error as NetworkError {
     // Handle network errors
  }
+```
+
+## Smart devices
+
+> 🚧 Draft
+>
+> Smart devices are not in a released SDK yet. Names follow the proposed contract and can still change before release.
+
+The SDK can list and read the smart devices in a building, read a device's history, send commands to thermostats and lights, and change a device's settings and properties. What a user sees depends on their role, and some rules apply to every call: read [Smart Devices](doc:smart-devices) before you build on these methods.
+
+All smart-device methods throw `SmartDeviceError` as well as the usual `SDKError` and `NetworkError`. See [Handle errors](#handle-errors).
+
+### List a building's devices
+
+`fetchSmartDevices` returns one page of devices. **Keep fetching until `nextPageToken` is `nil`.** A page can hold fewer devices than the page size, or none, and still have a next page.
+
+```swift iOS
+import OpenDOORCore
+
+var devices: [SmartDevice] = []
+var pageToken: String? = nil
+do {
+    repeat {
+        let page = try await client.fetchSmartDevices(
+            buildingID: lock.buildingID,
+            spaceID: nil,       // or a unit or room, for that space only
+            recursive: true,    // include the devices in the rooms inside the space
+            pageSize: nil,      // 20 per page; 1 to 100 allowed
+            pageToken: pageToken
+        )
+        devices += page.devices
+        pageToken = page.nextPageToken
+    } while pageToken != nil
+    // Display devices.
+} catch let error as SDKError {
+    // Handle SDK errors
+} catch let error as NetworkError {
+    // Handle network errors
+} catch let error as SmartDeviceError {
+    // Handle smart-device errors
+}
+```
+
+Keep `buildingID`, `spaceID` and `recursive` the same for every page. A device `type` of `.unknown` is a type this SDK version doesn't know: show it as a generic device.
+
+### Read a device
+
+`getSmartDevice` returns one device with its current state, properties and settings.
+
+```swift iOS
+import OpenDOORCore
+
+do {
+    let device = try await client.getSmartDevice(deviceID: deviceID)
+
+    if device.traitAccess == .partial {
+        // Some values were held back. Show a hint such as "Some details are hidden".
+        break
+    }
+
+    if let temperature = device.traits.temperature?.ambientCelsius {
+        // Display the room temperature, in degrees Celsius.
+        break
+    }
+} catch let error as SmartDeviceError {
+    // Handle smart-device errors
+}
+```
+
+A trait, property or setting is `nil` when the device doesn't have it or the user may not see it. Don't show `nil` as "off" or zero.
+
+### Send a command
+
+Commands change a thermostat or a light. Each command method waits until the device has carried out the change and returns the device as it is then. **This can take up to 45 seconds**, so show progress and keep your UI responsive.
+
+```swift iOS
+import OpenDOORCore
+
+guard let setpoint = device.traits.temperatureSetpoint,
+      let range = setpoint.heatRangeCelsius else {
+    return // This device has no heating setpoint.
+}
+let target = 21.0
+if let min = range.min, target < min { return }
+if let max = range.max, target > max { return }
+
+do {
+    let updated = try await client.setThermostatSetpoint(
+        deviceID: device.id,
+        heatCelsius: target,
+        coolCelsius: nil // keep the current cooling setpoint
+    )
+    // Display updated.
+} catch SmartDeviceError.commandTimedOut, SmartDeviceError.commandFailed {
+    // The change may still have happened. Read the device before you retry.
+} catch let error as SmartDeviceError {
+    // Handle other smart-device errors
+}
+```
+
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a mode, check that the device allows it, for example in `device.traits.hvacMode?.allowedModes`.
+
+### Change settings and properties
+
+Settings are a device's alerts and notifications. Properties are its hardware configuration. For both, only the values you set change; the rest stay as they are.
+
+```swift iOS
+import OpenDOORCore
+
+do {
+    // Settings: turn on the wet alert of a leak detector, with a reminder every hour.
+    let withSettings = try await client.updateSmartDeviceSettings(
+        deviceID: device.id,
+        settings: SmartDeviceSettings(
+            leakAlarm: SmartDeviceLeakAlarmSetting(
+                isWetNotificationEnabled: true,
+                notificationReminderIntervalSeconds: 3600
+            )
+        )
+    )
+
+    // Properties: set a thermostat's minimum running time.
+    // Set values from one group only in each call.
+    let withProperties = try await client.updateSmartDeviceProperties(
+        deviceID: device.id,
+        properties: SmartDevicePropertiesUpdate(minRunningTimeMinutes: 5)
+    )
+} catch let error as SmartDeviceError {
+    // Handle smart-device errors
+}
+```
+
+A settings change returns at once. A property change reaches the device itself, so, like a command, it can take up to 45 seconds.
+
+### Read a device's history
+
+History is a list of events, newest first. Offer it only when `isHistoryAvailable` is `true`.
+
+```swift iOS
+import OpenDOORCore
+
+guard device.isHistoryAvailable else { return }
+
+do {
+    var pageToken: String? = nil
+    repeat {
+        let page = try await client.getSmartDeviceEvents(
+            deviceID: device.id,
+            pageSize: nil,
+            pageToken: pageToken
+        )
+        for event in page.events {
+            // Display event.headline, event.subtext and event.occurredAt.
+            // Show an event of type .unknown as a generic event.
+        }
+        pageToken = page.nextPageToken
+        // To load as the user scrolls, stop here and keep pageToken for the next page.
+        break
+    } while pageToken != nil
+} catch let error as SmartDeviceError {
+    // Handle smart-device errors
+}
+```
+
+An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
+
+### Handle errors
+
+`SmartDeviceError` says why a smart-device call failed. The [Smart Devices](doc:smart-devices#errors) page says what to do in each case.
+
+```swift iOS
+import OpenDOORCore
+
+do {
+    let device = try await client.getSmartDevice(deviceID: deviceID)
+    // Display device.
+} catch let error as SmartDeviceError {
+    switch error {
+    case .notAllowed:
+        // The user may not read or change this device. Don't offer the action.
+        break
+    case .notFound:
+        // Refresh your list of devices.
+        break
+    case .consentRequired:
+        // Ask the user to finish the device maker's consent in the DOOR app.
+        break
+    case .invalidRequest(let code):
+        // The values were refused; code says which. For a rejected page token, start again from the first page.
+        break
+    case .busy, .rateLimited, .unavailable:
+        // Try again later.
+        break
+    case .commandFailed, .commandTimedOut:
+        // Read the device before you retry.
+        break
+    }
+} catch let error as SDKError {
+    // Handle SDK errors
+} catch let error as NetworkError {
+    // Handle network errors
+}
 ```
 
 ## Log level
