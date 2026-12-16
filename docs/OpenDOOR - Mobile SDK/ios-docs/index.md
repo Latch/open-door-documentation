@@ -595,7 +595,7 @@ do {
 } catch SmartDeviceError.commandTimedOut {
     // The change may still have happened. Read the device before you retry.
 } catch SmartDeviceError.commandFailed {
-    // The device did not apply the change. Read the device before you retry.
+    // The change failed, or its result is unknown. Read the device before you retry.
 } catch let error as SmartDeviceError {
     // Handle other smart-device errors
 }

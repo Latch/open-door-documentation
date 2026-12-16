@@ -98,7 +98,7 @@ Commands change a thermostat or a light: setpoints, HVAC, fan and eco mode, and 
 Some devices carry out a command at once; others take a few seconds. The SDK waits until the device has carried it out, so a command method can take **up to 45 seconds**. When it returns, you get the device as the command left it. Don't block your UI while it runs.
 
 * Before you send a mode, check what the device allows, for example `hvacMode.allowedModes` and the setpoint ranges in `temperatureSetpoint`. An empty `allowedModes` means the device didn't report its modes.
-* After `commandTimedOut`, the command may still have run. After `commandTimedOut` or `commandFailed`, **read the device before you retry**.
+* After `commandTimedOut` or `commandFailed`, the command may still have run. **Read the device before you retry**.
 
 ## Settings and properties
 
@@ -157,5 +157,5 @@ Smart-device methods throw `SmartDeviceError`. The SDK's usual errors also apply
 | `busy` | The device is busy, or in a state that conflicts with the change. | Read the device, then decide whether to try again. |
 | `rateLimited` | Too many changes were sent to the device. | Try again later. |
 | `unavailable` | The device or its hub can't be reached right now. | Try again later. |
-| `commandFailed` | The device did not apply the change. | Read the device before you retry. |
+| `commandFailed` | The change failed, or its result is unknown. The device may still have applied it. | Read the device before you retry. |
 | `commandTimedOut` | The device did not confirm the change in time. It may still apply it. | Read the device before you retry. |

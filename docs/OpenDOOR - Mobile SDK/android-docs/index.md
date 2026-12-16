@@ -753,7 +753,7 @@ CoroutineScope(Dispatchers.Main).launch {
     } catch (e: SmartDeviceException.CommandTimedOutException) {
         // The change may still have happened. Read the device before you retry.
     } catch (e: SmartDeviceException.CommandFailedException) {
-        // The device did not apply the change. Read the device before you retry.
+        // The change failed, or its result is unknown. Read the device before you retry.
     } catch (e: SmartDeviceException) {
         // Handle other smart-device errors
     }
