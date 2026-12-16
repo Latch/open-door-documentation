@@ -1,8 +1,9 @@
 ---
 title: Android SDK
 excerpt: >-
-  The SDK provides APIs to view, unlock and sync DOOR-supported locks and to
-  manage guest access. This tutorial corresponds with version 2.3 of the SDK
+  The SDK provides APIs to view, unlock and sync DOOR-supported locks, to
+  manage guest access, and to read and control smart devices. This tutorial
+  corresponds with version X.Y.Z of the SDK
 deprecated: false
 hidden: false
 icon: fab fa-android
@@ -26,7 +27,8 @@ metadata:
 9. [Sync](https://developers.door.com/docs/android-docs#sync)
 10. [Access Logs](https://developers.door.com/docs/android-docs#access-logs)
 11. [Guest Access](https://developers.door.com/docs/android-docs#guest-access)
-12. [Log Level](https://developers.door.com/docs/android-docs#log-level)
+12. [Smart Devices](https://developers.door.com/docs/android-docs#smart-devices)
+13. [Log Level](https://developers.door.com/docs/android-docs#log-level)
 
 <br />
 
@@ -136,6 +138,7 @@ The SDK doesn't require a specific calling thread.
 * `guests()`
 * `revokeGuestAllAccesses()`
 * `revokeGuestAccess()`
+* All smart-device methods, such as `fetchSmartDevices()` and `getSmartDevice()`
 * `setLogLevel()`
 
 All coroutine examples in this tutorial use `Dispatchers.Main`. `LocksListener` and `UnlockEventsListener` callbacks can arrive on a background thread, so switch to the main thread before you update UI from a callback.
@@ -643,6 +646,246 @@ CoroutineScope(Dispatchers.Main).launch {
         // Handle SDK errors.
     } catch (e: NetworkException) {
         // Handle network errors.
+    }
+}
+```
+
+## Smart Devices
+
+> 🚧 Draft
+>
+> Smart devices are not in a released SDK yet. Names follow the proposed contract and can still change before release.
+
+The SDK can list and read the smart devices in a building, read a device's history, send commands to thermostats and lights, and change a device's settings and properties. What a user sees depends on their role, and some rules apply to every call: read [Smart Devices](doc:smart-devices) before you build on these methods.
+
+All smart-device methods throw `SmartDeviceException` as well as the usual `SDKException` and `NetworkException`. See [Handle errors](#handle-errors).
+
+### List a building's devices
+
+`fetchSmartDevices` returns one page of devices. **Keep fetching until `nextPageToken` is `null`.** A page can hold fewer devices than the page size, or none, and still have a next page.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.NetworkException
+import com.door.opendoor.android.core.api.exceptions.SDKException
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import com.door.opendoor.android.core.api.model.SmartDevice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        val devices = mutableListOf<SmartDevice>()
+        var pageToken: String? = null
+        do {
+            val page = client.fetchSmartDevices(
+                buildingId = lock.buildingId,
+                spaceId = null,      // or a unit or room, for that space only
+                recursive = true,    // include the devices in the rooms inside the space
+                pageSize = null,     // 20 per page; 1 to 100 allowed
+                pageToken = pageToken,
+            )
+            devices += page.devices
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+        // Display devices.
+    } catch (e: SDKException) {
+        // Handle SDK errors
+    } catch (e: NetworkException) {
+        // Handle network errors
+    } catch (e: SmartDeviceException) {
+        // Handle smart-device errors
+    }
+}
+```
+
+Keep `buildingId`, `spaceId` and `recursive` the same for every page. A device `type` of `UNKNOWN` is a type this SDK version doesn't know: show it as a generic device.
+
+### Read a device
+
+`getSmartDevice` returns one device with its current state, properties and settings.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import com.door.opendoor.android.core.api.model.SmartDeviceTraitAccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        val device = client.getSmartDevice(deviceId)
+
+        if (device.traitAccess == SmartDeviceTraitAccess.PARTIAL) {
+            // Some values were held back. Show a hint such as "Some details are hidden".
+        }
+
+        device.traits.temperature?.ambientCelsius?.let { temperature ->
+            println("Room temperature: $temperature °C")
+        }
+    } catch (e: SmartDeviceException) {
+        // Handle smart-device errors
+    }
+}
+```
+
+A trait, property or setting is `null` when the device doesn't have it or the user may not see it. Don't show `null` as "off" or zero.
+
+### Send a command
+
+Commands change a thermostat or a light. Each command method waits until the device has carried out the change and returns the device as it is then. **This can take up to 45 seconds**, so show progress and keep your UI responsive.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+val target = 21.0
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        val updated = client.setThermostatSetpoint(
+            deviceId = thermostat.id,
+            heatCelsius = target,
+            coolCelsius = null, // keep the current cooling setpoint
+        )
+        println("Heating setpoint: ${updated.traits.temperatureSetpoint?.heatCelsius ?: target} °C")
+    } catch (e: SmartDeviceException.CommandTimedOutException) {
+        // The change may still have happened. Read the device before you retry.
+    } catch (e: SmartDeviceException.CommandFailedException) {
+        // The change failed, or its result is unknown. Read the device before you retry.
+    } catch (e: SmartDeviceException) {
+        // Handle other smart-device errors
+    }
+}
+```
+
+The other commands work the same way: `setThermostatHvacMode`, `setThermostatFanMode`, `setThermostatEcoMode`, `setThermostatSchedule`, `setLightOnOff`, `setLightDimmerLevel`, `setLightTimer`, `setLightSchedule` and `deleteLightScheduleSlots`. Before you send a value, check that the device allows it: a setpoint must be inside `thermostat.traits.temperatureSetpoint?.heatRangeCelsius` (or `coolRangeCelsius` for cooling), and a mode must be in `thermostat.traits.hvacMode?.allowedModes`.
+
+### Change settings and properties
+
+Settings are a device's alerts and notifications. Properties are its hardware configuration. For both, only the values you set change; the rest stay as they are.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import com.door.opendoor.android.core.api.model.SmartDeviceLeakAlarmSetting
+import com.door.opendoor.android.core.api.model.SmartDevicePropertiesUpdate
+import com.door.opendoor.android.core.api.model.SmartDeviceSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        // Settings: turn on the wet alert of a leak detector, with a reminder every hour.
+        val updatedLeakDetector = client.updateSmartDeviceSettings(
+            deviceId = leakDetector.id,
+            settings = SmartDeviceSettings(
+                leakAlarm = SmartDeviceLeakAlarmSetting(
+                    isWetNotificationEnabled = true,
+                    notificationReminderIntervalSeconds = 3600,
+                ),
+            ),
+        )
+
+        // Properties: set a thermostat's minimum running time.
+        // Set values from one group only in each call. See the groups on the Smart Devices page.
+        val updatedThermostat = client.updateSmartDeviceProperties(
+            deviceId = thermostat.id,
+            properties = SmartDevicePropertiesUpdate(minRunningTimeMinutes = 5),
+        )
+        // Display the updated devices.
+        println("${updatedLeakDetector.name}, ${updatedThermostat.name}")
+    } catch (e: SmartDeviceException) {
+        // Handle smart-device errors
+    }
+}
+```
+
+A settings change returns at once. A property change reaches the device itself, so, like a command, it can take up to 45 seconds.
+
+### Read a device's history
+
+History is a list of events, newest first. Offer it only when `isHistoryAvailable` is `true`.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+if (!device.isHistoryAvailable) return
+
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        var pageToken: String? = null
+        do {
+            val page = client.getSmartDeviceEvents(
+                deviceId = device.id,
+                pageSize = null,
+                pageToken = pageToken,
+            )
+            page.events.forEach { event ->
+                // Show an event of type UNKNOWN as a generic event.
+                println("${event.occurredAt} ${event.headline.orEmpty()} ${event.subtext.orEmpty()}")
+            }
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+    } catch (e: SmartDeviceException) {
+        // Handle smart-device errors
+    }
+}
+```
+
+To load as the user scrolls, fetch one page at a time and keep `nextPageToken` for the next one. An empty page with a `nextPageToken` is not the end of the history: fetch the next page.
+
+### Handle errors
+
+`SmartDeviceException` says why a smart-device call failed. The [Smart Devices](doc:smart-devices#errors) page says what to do in each case.
+
+```kotlin
+import com.door.opendoor.android.core.api.exceptions.NetworkException
+import com.door.opendoor.android.core.api.exceptions.SDKException
+import com.door.opendoor.android.core.api.exceptions.SmartDeviceException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+CoroutineScope(Dispatchers.Main).launch {
+    try {
+        val device = client.getSmartDevice(deviceId)
+        println(device.name)
+    } catch (e: SmartDeviceException) {
+        when (e) {
+            is SmartDeviceException.NotAllowedException -> {
+                // The user may not read or change this device. Don't offer the action.
+            }
+            is SmartDeviceException.NotFoundException -> {
+                // Refresh your list of devices.
+            }
+            is SmartDeviceException.ConsentRequiredException -> {
+                // Ask the user to finish the device maker's consent in the DOOR App.
+            }
+            is SmartDeviceException.InvalidRequestException -> {
+                // If the call had a page token, start again from the first page.
+                println("Refused: ${e.code}")
+            }
+            is SmartDeviceException.BusyException -> {
+                // Read the device, then decide whether to try again.
+            }
+            is SmartDeviceException.RateLimitedException,
+            is SmartDeviceException.UnavailableException -> {
+                // Try again later.
+            }
+            is SmartDeviceException.CommandFailedException,
+            is SmartDeviceException.CommandTimedOutException -> {
+                // Read the device before you retry.
+            }
+        }
+    } catch (e: SDKException) {
+        // Handle SDK errors
+    } catch (e: NetworkException) {
+        // Handle network errors
     }
 }
 ```
