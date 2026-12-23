@@ -2,14 +2,14 @@
 title: Android SDK
 excerpt: >-
   The SDK provides APIs to view, unlock and sync DOOR-supported locks and to
-  manage guests accesses. This tutorial corresponds with version 2.1.0 of the
+  manage guests accesses. This tutorial corresponds with version 2.1 of the
   SDK
 deprecated: false
 hidden: false
 metadata:
   robots: index
 ---
-The Android SDK allows you to initialize and unlock a DOOR-supported lock. This tutorial corresponds with version 2.2 of the SDK.
+The Android SDK allows you to initialize and unlock a DOOR-supported lock. This tutorial corresponds with version 2.1 of the SDK.
 
 ## What's new in SDK 2.1
 
@@ -37,7 +37,7 @@ repositories {
 }
 
 dependencies {
-  implementation('com.door.opendoor.android:2.2')
+  implementation("com.door:opendoor.android:2.1.1")
   //(...)
 }
 ```
