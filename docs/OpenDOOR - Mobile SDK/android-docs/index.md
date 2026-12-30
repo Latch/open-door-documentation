@@ -32,7 +32,7 @@ metadata:
 
 ### Declare SDK as a dependency
 
-Add **Maven Central** to the repositories in your `settings.gradle.kts` (if not already present), then declare the dependency in your **application module's** `build.gradle.kts`:
+Add **Maven Central** to the repositories in your `settings.gradle.kts` (if not already present), then declare the dependency and turn on core library desugaring in your **application module's** `build.gradle.kts`:
 
 ```kotlin
 // settings.gradle.kts
@@ -44,8 +44,15 @@ dependencyResolutionManagement {
 }
 
 // Application module build.gradle.kts
+android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+    }
+}
+
 dependencies {
     implementation("com.door:opendoor.android:2.3.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 }
 ```
 
