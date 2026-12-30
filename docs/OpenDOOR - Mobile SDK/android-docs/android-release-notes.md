@@ -6,6 +6,22 @@ hidden: false
 metadata:
   robots: index
 ---
+## What's new in SDK X.Y.Z
+
+**New Features**
+
+- **Smart devices.** List and read the smart devices in a building, read a device's history, send commands to thermostats and lights, and change a device's settings and properties. See [Smart Devices](doc:smart-devices) for the rules both SDKs share, and the [Smart Devices](doc:android-docs#smart-devices) section of the Android guide for code.
+  - Read: `fetchSmartDevices(buildingId, spaceId, recursive, pageSize, pageToken)` returns a `SmartDevicePage`, `getSmartDevice(deviceId)` returns a `SmartDevice`, and `getSmartDeviceEvents(deviceId, pageSize, pageToken)` returns a `SmartDeviceEventPage`. Keep paging until `nextPageToken` is `null`: a short or empty page is not the last one.
+  - Thermostat commands: `setThermostatSetpoint(deviceId, heatCelsius, coolCelsius)`, `setThermostatHvacMode(deviceId, mode)`, `setThermostatFanMode(deviceId, mode)`, `setThermostatEcoMode(deviceId, mode, heatAdjustmentCelsius, coolAdjustmentCelsius)` and `setThermostatSchedule(deviceId, isEnabled, days)`.
+  - Light commands: `setLightOnOff(deviceId, isSwitchOn)`, `setLightDimmerLevel(deviceId, level)`, `setLightTimer(deviceId, delayOnMinutes, delayOffMinutes)`, `setLightSchedule(deviceId, slots)` and `deleteLightScheduleSlots(deviceId, slotIndexes)`.
+  - Configuration: `updateSmartDeviceSettings(deviceId, settings)` changes a device's alerts and notifications, and `updateSmartDeviceProperties(deviceId, properties)` its hardware configuration. Only the values you set change.
+  - All are `suspend` functions. Each command and property change waits until the device has applied it, up to 45 seconds, and returns the device as it is then.
+  - Temperatures are in degrees Celsius.
+  - The new sealed class `SmartDeviceException` has the subclasses `NotFoundException`, `NotAllowedException`, `ConsentRequiredException`, `InvalidRequestException` (with `code`), `BusyException`, `RateLimitedException`, `UnavailableException`, `CommandFailedException` and `CommandTimedOutException`. After `CommandTimedOutException` or `CommandFailedException` the change may still have been applied, so read the device before you retry.
+  - What a user sees depends on their role. A property manager doesn't see the readings of a device in a unit someone else lives in. `SmartDevice.traitAccess` is `PARTIAL` when values were held back.
+- **Updated public types.**
+  - ⚠️ **Breaking change:** `DoorClient` adds the 15 smart-device methods above. Add them to any class of your own that implements `DoorClient`, such as a test double.
+
 ## What's new in SDK 2.3.1
 
 **Requirements**

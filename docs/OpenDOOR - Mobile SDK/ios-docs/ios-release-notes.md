@@ -6,6 +6,22 @@ hidden: false
 metadata:
   robots: index
 ---
+## What's new in SDK X.Y.Z
+
+**New Features**
+
+- **Smart devices.** Your app can now list and read the smart devices in a building, read a device's history, send commands to thermostats and lights, and change a device's settings and properties. See [Smart Devices](doc:smart-devices) for the rules both SDKs share, and the [Smart devices](doc:ios-docs#smart-devices) section of the iOS guide for code.
+  - Read: `fetchSmartDevices(buildingID:spaceID:recursive:pageSize:pageToken:)` returns a `SmartDevicePage`, `getSmartDevice(deviceID:)` returns a `SmartDevice`, and `getSmartDeviceEvents(deviceID:pageSize:pageToken:)` returns a `SmartDeviceEventPage`. Keep paging until `nextPageToken` is `nil`: a short or empty page is not the last one.
+  - Thermostat commands: `setThermostatSetpoint(deviceID:heatCelsius:coolCelsius:)`, `setThermostatHvacMode(deviceID:mode:)`, `setThermostatFanMode(deviceID:mode:)`, `setThermostatEcoMode(deviceID:mode:heatAdjustmentCelsius:coolAdjustmentCelsius:)` and `setThermostatSchedule(deviceID:isEnabled:days:)`.
+  - Light commands: `setLightOnOff(deviceID:isSwitchOn:)`, `setLightDimmerLevel(deviceID:level:)`, `setLightTimer(deviceID:delayOnMinutes:delayOffMinutes:)`, `setLightSchedule(deviceID:slots:)` and `deleteLightScheduleSlots(deviceID:slotIndexes:)`.
+  - Configuration: `updateSmartDeviceSettings(deviceID:settings:)` changes a device's alerts and notifications, and `updateSmartDeviceProperties(deviceID:properties:)` its hardware configuration. Only the values you set change.
+  - Each command and property change waits until the device has applied it, up to 45 seconds, and returns the device as it is then.
+  - Temperatures are in degrees Celsius.
+  - The new error `SmartDeviceError` has the cases `notFound`, `notAllowed`, `consentRequired`, `invalidRequest(String)`, `busy`, `rateLimited`, `unavailable`, `commandFailed` and `commandTimedOut`. After `commandTimedOut` or `commandFailed` the change may still have been applied, so read the device before you retry.
+  - What a user sees depends on their role. A property manager doesn't see the readings of a device in a unit someone else lives in. `SmartDevice.traitAccess` is `.partial` when values were held back.
+- **Updated public types.**
+  - ⚠️ **Breaking change:** `DOORClient` adds the 15 smart-device methods above. Add them to any type of your own that conforms to `DOORClient`, such as a test double.
+
 ## What's new in SDK 2.3.1
 
 **Requirements**
